@@ -18,17 +18,12 @@ def download_youtube_audio(url: str) -> str:
             cookie_path = f.name
 
     ydl_opts = {
-        "format": "bestaudio*/best",
+        "format": "bestaudio/best",
         "outtmpl": output_path,
         "noplaylist": True,
         "geo_bypass": True,
         "nocheckcertificate": True,
         "source_address": "0.0.0.0",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["tv", "mweb", "web"],
-            }
-        },
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
