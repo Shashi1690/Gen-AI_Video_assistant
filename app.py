@@ -3,13 +3,16 @@ import tempfile
 import streamlit as st
 from dotenv import load_dotenv
 
+from utils.audio_processor import process_input, get_youtube_transcript
+from core.transcriber import transcribe_all
+from core.summarizer import generate_title, summarize
+from core.extractor import extract_action_items, extract_key_decisions, extract_questions
+from core.rag import build_rag_chain
+
 load_dotenv()
 
-from utils.audio_processor import process_input
-from core.transcriber import transcribe_all
-from core.summarizer import summarize, generate_title
-from core.extractor import extract_action_items, extract_key_decisions, extract_questions
-from core.rag_engine import build_rag_chain, ask_question
+if "GROQ_API_KEY" in st.secrets:
+    os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
 
 st.set_page_config(
     page_title="AI Video & Meeting Assistant",
@@ -21,324 +24,194 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
-
-    .block-container {
-        padding-top: 2rem;
-        padding-bottom: 3rem;
-        max-width: 1120px;
-    }
-
-    section[data-testid="stSidebar"] {
-        background-color: #0f1117;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .sidebar-brand {
-        padding: 0.25rem 0 1.25rem 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        margin-bottom: 1.25rem;
-    }
-
-    .sidebar-brand h2 {
-        margin: 0;
-        font-size: 1.35rem;
-        font-weight: 700;
-        background: linear-gradient(90deg, #f8fafc, #94a3b8);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-    .sidebar-brand p {
-        margin: 0.4rem 0 0 0;
-        font-size: 0.85rem;
-        color: #94a3b8;
-        line-height: 1.45;
-    }
-
-    .hero-card {
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        border-radius: 16px;
-        padding: 2.25rem 2.5rem;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-    }
-
-    .hero-badge {
-        display: inline-block;
-        padding: 0.3rem 0.75rem;
-        border-radius: 999px;
-        background: rgba(99, 102, 241, 0.15);
-        border: 1px solid rgba(99, 102, 241, 0.35);
-        color: #a5b4fc;
-        font-size: 0.78rem;
-        font-weight: 600;
-        letter-spacing: 0.03em;
-        margin-bottom: 1rem;
-    }
-
-    .hero-card h1 {
-        margin: 0 0 0.75rem 0;
-        font-size: 2rem;
-        font-weight: 700;
-        color: #f8fafc;
-        letter-spacing: -0.02em;
-    }
-
-    .hero-card p {
-        margin: 0;
-        font-size: 1rem;
-        color: #cbd5e1;
-        line-height: 1.6;
-        max-width: 720px;
-    }
-
-    .feature-card {
-        background: rgba(15, 23, 42, 0.65);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 14px;
-        padding: 1.5rem;
-        height: 100%;
-        transition: border-color 0.2s ease, transform 0.2s ease;
-    }
-
-    .feature-card:hover {
-        border-color: rgba(99, 102, 241, 0.45);
-        transform: translateY(-2px);
-    }
-
-    .feature-icon {
-        font-size: 1.5rem;
-        margin-bottom: 0.75rem;
-    }
-
-    .feature-card h3 {
-        margin: 0 0 0.5rem 0;
-        font-size: 1.05rem;
-        font-weight: 600;
-        color: #f1f5f9;
-    }
-
-    .feature-card p {
-        margin: 0;
-        font-size: 0.88rem;
-        color: #94a3b8;
-        line-height: 1.55;
-    }
-
-    .result-header {
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.75) 0%, rgba(15, 23, 42, 0.9) 100%);
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        border-radius: 16px;
-        padding: 1.75rem 2rem;
-        margin-bottom: 1.5rem;
-    }
-
-    .result-title {
-        margin: 0 0 0.75rem 0;
-        font-size: 1.65rem;
-        font-weight: 700;
-        color: #f8fafc;
-    }
-
-    .pill-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
-    .meta-pill {
-        display: inline-block;
-        padding: 0.28rem 0.7rem;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        color: #cbd5e1;
-        font-size: 0.8rem;
-        font-weight: 500;
-    }
-
-    .content-box {
-        background: rgba(15, 23, 42, 0.55);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 14px;
-        padding: 1.5rem 1.75rem;
-        margin-top: 0.5rem;
-    }
-
-    .stButton > button[kind="primary"] {
-        background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%);
-        border: none;
-        border-radius: 10px;
-        font-weight: 600;
-        padding: 0.6rem 1rem;
-        transition: opacity 0.2s ease;
-    }
-
-    .stButton > button[kind="primary"]:hover {
-        opacity: 0.92;
-    }
-
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 0.4rem;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
-    }
-
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 8px 8px 0 0;
-        padding: 0.6rem 1rem;
-        font-weight: 500;
-    }
+        .stApp {
+            background-color: #0e1117;
+            color: #f8fafc;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #111520;
+            border-right: 1px solid rgba(148, 163, 184, 0.14);
+        }
+        .hero-card {
+            background: linear-gradient(135deg, #161d2f 0%, #1e293b 100%);
+            border: 1px solid rgba(99, 102, 241, 0.28);
+            border-radius: 16px;
+            padding: 2.2rem 2.4rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+        .hero-badge {
+            display: inline-block;
+            background: rgba(99, 102, 241, 0.18);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            padding: 0.3rem 0.85rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            margin-bottom: 1rem;
+        }
+        .hero-title {
+            font-size: 2.1rem;
+            font-weight: 700;
+            color: #f8fafc;
+            margin: 0 0 0.75rem 0;
+        }
+        .hero-subtitle {
+            font-size: 1rem;
+            color: #cbd5e1;
+            line-height: 1.6;
+            margin: 0;
+            max-width: 780px;
+        }
+        .feature-card {
+            background: #161b26;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 14px;
+            padding: 1.5rem;
+            height: 100%;
+        }
+        .feature-icon {
+            font-size: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .feature-title {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: #f8fafc;
+            margin-bottom: 0.5rem;
+        }
+        .feature-desc {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            line-height: 1.55;
+        }
+        div.stButton > button[kind="primary"] {
+            background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%);
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            padding: 0.6rem 1rem;
+            width: 100%;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            opacity: 0.92;
+        }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-
-def _cleanup_files(file_paths: list) -> None:
-    for path in file_paths:
-        if path and os.path.exists(path):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-
-
-def _build_markdown_export(result: dict) -> str:
-    return (
-        f"# {result['title']}\n\n"
-        f"## Summary\n{result['summary']}\n\n"
-        f"## Action Items\n{result['action_items']}\n\n"
-        f"## Key Decisions\n{result['key_decisions']}\n\n"
-        f"## Open Questions\n{result['open_questions']}\n\n"
-        f"## Full Transcript\n{result['transcript']}\n"
-    )
-
-
-if "result" not in st.session_state:
-    st.session_state.result = None
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+for key, default in {
+    "processed": False,
+    "title": "",
+    "summary": "",
+    "action_items": "",
+    "key_decisions": "",
+    "open_questions": "",
+    "transcript": "",
+    "rag_chain": None,
+    "chat_history": [],
+}.items():
+    if key not in st.session_state:
+        st.session_state[key] = default
 
 with st.sidebar:
-    st.markdown(
-        """
-        <div class="sidebar-brand">
-            <h2>🎙️ AI Video Assistant</h2>
-            <p>Transcribe, summarize, extract insights, and chat with any meeting or YouTube video.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown("## 🎙️ AI Video Assistant")
+    st.caption("Transcribe, summarize, extract insights, and chat with any meeting or YouTube video.")
+    st.divider()
 
-    source_type = st.radio(
-        "Source Type",
-        ["YouTube URL", "Upload File"],
-        horizontal=True,
-    )
+    source_type = st.radio("Source Type", ["YouTube URL", "Upload File"], horizontal=True)
 
-    source_input = None
+    source_path = None
     uploaded_file = None
 
     if source_type == "YouTube URL":
-        source_input = st.text_input(
-            "YouTube URL",
-            placeholder="https://www.youtube.com/watch?v=...",
-        )
+        source_path = st.text_input("YouTube URL", placeholder="https://www.youtube.com/watch?v=...")
     else:
         uploaded_file = st.file_uploader(
-            "Upload Audio or Video",
-            type=["mp3", "wav", "m4a", "mp4", "webm", "ogg", "flac"],
+            "Upload Audio/Video File",
+            type=["mp3", "wav", "m4a", "mp4", "mkv", "webm", "ogg"],
         )
 
-    language_label = st.selectbox(
+    language_option = st.selectbox(
         "Transcription Language",
-        ["English (Groq Whisper Turbo)", "Hinglish (Groq Whisper Translate)"],
+        [
+            "English (Groq Whisper Turbo)",
+            "Hinglish / Hindi to English (Groq Whisper v3)",
+        ],
     )
-    language_code = "hinglish" if "Hinglish" in language_label else "english"
+    language_code = "en" if "English (Groq" in language_option else "hi"
 
     analyze_clicked = st.button("Analyze Meeting", type="primary", use_container_width=True)
 
-    if st.session_state.result is not None:
-        if st.button("New Analysis", use_container_width=True):
-            st.session_state.result = None
-            st.session_state.messages = []
-            st.rerun()
-
 if analyze_clicked:
-    temp_upload_path = None
-    chunks = []
+    if source_type == "YouTube URL" and not (source_path and source_path.strip()):
+        st.error("Please enter a valid YouTube URL.")
+    elif source_type == "Upload File" and uploaded_file is None:
+        st.error("Please upload an audio or video file.")
+    else:
+        temp_file_path = None
+        try:
+            if source_type == "Upload File" and uploaded_file is not None:
+                suffix = os.path.splitext(uploaded_file.name)[1] or ".mp4"
+                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                    tmp.write(uploaded_file.read())
+                    temp_file_path = tmp.name
+                source_path = temp_file_path
 
-    try:
-        if source_type == "YouTube URL":
-            if not source_input or not source_input.strip():
-                st.warning("Please enter a valid YouTube URL.")
-                st.stop()
-            source_path = source_input.strip()
-        else:
-            if uploaded_file is None:
-                st.warning("Please upload an audio or video file.")
-                st.stop()
-            suffix = os.path.splitext(uploaded_file.name)[1] or ".mp3"
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(uploaded_file.read())
-                temp_upload_path = tmp.name
-            source_path = temp_upload_path
+            with st.status("Processing your meeting...", expanded=True) as status:
+                if source_type == "YouTube URL":
+                    st.write("Fetching YouTube transcript...")
+                    transcript = get_youtube_transcript(source_path.strip())
+                else:
+                    st.write("Converting and chunking audio...")
+                    chunks = process_input(source_path)
 
-        with st.status("Processing your meeting...", expanded=True) as status:
-            st.write("Downloading and chunking audio...")
-            chunks = process_input(source_path)
+                    st.write(f"Transcribing {len(chunks)} audio chunk(s) via Groq Whisper...")
+                    transcript = transcribe_all(chunks, language=language_code)
 
-            st.write(f"Transcribing {len(chunks)} audio chunk(s) via Groq Whisper...")
-            transcript = transcribe_all(chunks, language=language_code)
+                st.write("Generating title and structured summary...")
+                title = generate_title(transcript)
+                summary = summarize(transcript)
 
-            st.write("Generating title and structured summary...")
-            title = generate_title(transcript)
-            summary = summarize(transcript)
+                st.write("Extracting action items, decisions, and open questions...")
+                action_items = extract_action_items(transcript)
+                key_decisions = extract_key_decisions(transcript)
+                open_questions = extract_questions(transcript)
 
-            st.write("Extracting action items, decisions, and open questions...")
-            action_items = extract_action_items(transcript)
-            key_decisions = extract_key_decisions(transcript)
-            open_questions = extract_questions(transcript)
+                st.write("Building vector store for RAG chat...")
+                rag_chain = build_rag_chain(transcript)
 
-            st.write("Building vector store for RAG chat...")
-            rag_chain = build_rag_chain(transcript)
+                status.update(label="Analysis complete!", state="complete", expanded=False)
 
-            status.update(label="Analysis complete!", state="complete", expanded=False)
+            st.session_state.processed = True
+            st.session_state.title = title
+            st.session_state.summary = summary
+            st.session_state.action_items = action_items
+            st.session_state.key_decisions = key_decisions
+            st.session_state.open_questions = open_questions
+            st.session_state.transcript = transcript
+            st.session_state.rag_chain = rag_chain
+            st.session_state.chat_history = []
 
-        st.session_state.result = {
-            "title": title,
-            "transcript": transcript,
-            "summary": summary,
-            "action_items": action_items,
-            "key_decisions": key_decisions,
-            "open_questions": open_questions,
-            "rag_chain": rag_chain,
-            "language": "Hinglish → English" if language_code == "hinglish" else "English",
-            "word_count": len(transcript.split()),
-        }
-        st.session_state.messages = []
-        st.rerun()
+        except Exception as e:
+            st.error(f"An error occurred: {e}")
+        finally:
+            if temp_file_path and os.path.exists(temp_file_path):
+                try:
+                    os.remove(temp_file_path)
+                except OSError:
+                    pass
 
-    except Exception as e:
-        st.error(f"An error occurred: {e}")
-    finally:
-        _cleanup_files(chunks)
-        if temp_upload_path:
-            _cleanup_files([temp_upload_path])
-
-if st.session_state.result is None:
+if not st.session_state.processed:
     st.markdown(
         """
         <div class="hero-card">
-            <span class="hero-badge">POWERED BY GROQ + LANGCHAIN + CHROMADB</span>
-            <h1>AI Video &amp; Meeting Assistant</h1>
-            <p>
+            <div class="hero-badge">POWERED BY GROQ + LANGCHAIN + CHROMADB</div>
+            <h1 class="hero-title">AI Video &amp; Meeting Assistant</h1>
+            <p class="hero-subtitle">
                 Paste a YouTube link or upload a recording from the sidebar to generate clean meeting notes,
                 extract action items and key decisions, and ask grounded questions over the transcript.
             </p>
@@ -347,128 +220,120 @@ if st.session_state.result is None:
         unsafe_allow_html=True,
     )
 
-    col1, col2, col3 = st.columns(3, gap="medium")
-
+    col1, col2, col3 = st.columns(3)
     with col1:
         st.markdown(
             """
             <div class="feature-card">
                 <div class="feature-icon">⚡</div>
-                <h3>Fast Cloud Transcription</h3>
-                <p>Transcribes English with Groq Whisper Turbo and translates Hinglish directly to English with Whisper v3.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with col2:
-        st.markdown(
-            """
-            <div class="feature-card">
-                <div class="feature-icon">📋</div>
-                <h3>Structured Insights</h3>
-                <p>Automatically generates a clean title, concise bullet-point summary, action items, decisions, and open questions.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with col3:
-        st.markdown(
-            """
-            <div class="feature-card">
-                <div class="feature-icon">💬</div>
-                <h3>Interactive RAG Chat</h3>
-                <p>Query your transcript directly using HuggingFace embeddings, ChromaDB retrieval, and Groq LLMs.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-else:
-    result = st.session_state.result
-    read_minutes = max(1, round(result["word_count"] / 200))
-
-    header_col, export_col = st.columns([4, 1], vertical_alignment="center")
-    with header_col:
-        st.markdown(
-            f"""
-            <div class="result-header">
-                <div class="result-title">{result['title']}</div>
-                <div class="pill-row">
-                    <span class="meta-pill">🌐 {result['language']}</span>
-                    <span class="meta-pill">📝 {result['word_count']:,} words</span>
-                    <span class="meta-pill">⏱️ ~{read_minutes} min read</span>
+                <div class="feature-title">Fast Cloud Transcription</div>
+                <div class="feature-desc">
+                    Transcribes English with Groq Whisper Turbo and translates Hinglish directly to English with Whisper v3.
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
+    with col2:
+        st.markdown(
+            """
+            <div class="feature-card">
+                <div class="feature-icon">📋</div>
+                <div class="feature-title">Structured Insights</div>
+                <div class="feature-desc">
+                    Automatically generates a clean title, concise bullet-point summary, action items, decisions, and open questions.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with col3:
+        st.markdown(
+            """
+            <div class="feature-card">
+                <div class="feature-icon">💬</div>
+                <div class="feature-title">Interactive RAG Chat</div>
+                <div class="feature-desc">
+                    Query your transcript directly using HuggingFace embeddings, ChromaDB retrieval, and Groq LLMs.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+else:
+    header_col, btn_col = st.columns([4, 1])
+    with header_col:
+        st.markdown(f"## {st.session_state.title}")
+    with btn_col:
+        markdown_notes = f"""# {st.session_state.title}
 
-    with export_col:
+## Summary
+{st.session_state.summary}
+
+## Action Items
+{st.session_state.action_items}
+
+## Key Decisions
+{st.session_state.key_decisions}
+
+## Open Questions
+{st.session_state.open_questions}
+
+## Full Transcript
+{st.session_state.transcript}
+"""
         st.download_button(
-            label="Download Notes (.md)",
-            data=_build_markdown_export(result),
+            label="📥 Download Notes (.md)",
+            data=markdown_notes,
             file_name="meeting_notes.md",
             mime="text/markdown",
             use_container_width=True,
         )
 
-    tab_summary, tab_actions, tab_decisions, tab_questions, tab_transcript, tab_chat = st.tabs(
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
-            "📋 Summary",
+            "📝 Summary",
             "✅ Action Items",
-            "🔑 Key Decisions",
+            "📌 Key Decisions",
             "❓ Open Questions",
             "📄 Transcript",
             "💬 Ask AI",
         ]
     )
 
-    with tab_summary:
-        st.markdown('<div class="content-box">', unsafe_allow_html=True)
-        st.markdown(result["summary"])
-        st.markdown("</div>", unsafe_allow_html=True)
+    with tab1:
+        st.markdown(st.session_state.summary)
 
-    with tab_actions:
-        st.markdown('<div class="content-box">', unsafe_allow_html=True)
-        st.markdown(result["action_items"])
-        st.markdown("</div>", unsafe_allow_html=True)
+    with tab2:
+        st.markdown(st.session_state.action_items)
 
-    with tab_decisions:
-        st.markdown('<div class="content-box">', unsafe_allow_html=True)
-        st.markdown(result["key_decisions"])
-        st.markdown("</div>", unsafe_allow_html=True)
+    with tab3:
+        st.markdown(st.session_state.key_decisions)
 
-    with tab_questions:
-        st.markdown('<div class="content-box">', unsafe_allow_html=True)
-        st.markdown(result["open_questions"])
-        st.markdown("</div>", unsafe_allow_html=True)
+    with tab4:
+        st.markdown(st.session_state.open_questions)
 
-    with tab_transcript:
-        st.text_area(
-            "Full Transcript",
-            value=result["transcript"],
-            height=420,
-            label_visibility="collapsed",
-        )
+    with tab5:
+        st.text_area("Transcript", st.session_state.transcript, height=420, label_visibility="collapsed")
 
-    with tab_chat:
-        for msg in st.session_state.messages:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+    with tab6:
+        for role, message in st.session_state.chat_history:
+            with st.chat_message(role):
+                st.markdown(message)
 
-        if user_question := st.chat_input("Ask anything about this meeting..."):
-            st.session_state.messages.append({"role": "user", "content": user_question})
+        user_query = st.chat_input("Ask a question about the video or meeting...")
+        if user_query:
+            st.session_state.chat_history.append(("user", user_query))
             with st.chat_message("user"):
-                st.markdown(user_question)
+                st.markdown(user_query)
 
             with st.chat_message("assistant"):
                 with st.spinner("Searching transcript..."):
-                    answer = ask_question(result["rag_chain"], user_question)
+                    response = st.session_state.rag_chain.invoke(user_query)
+                    answer = response if isinstance(response, str) else response.get("result", str(response))
                 st.markdown(answer)
+            st.session_state.chat_history.append(("assistant", answer))
 
-            st.session_state.messages.append({"role": "assistant", "content": answer})
-            
 st.markdown(
     """
     <div style="
