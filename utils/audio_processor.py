@@ -1,4 +1,5 @@
 import os
+import tempfile
 import yt_dlp
 from pydub import AudioSegment
 
@@ -8,8 +9,16 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 def download_youtube_audio(url: str) -> str:
     output_path = os.path.join(DOWNLOAD_DIR, "%(id)s.%(ext)s")
+    cookie_path = None
+
+    cookies_content = os.getenv("YOUTUBE_COOKIES")
+    if cookies_content and cookies_content.strip():
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write(cookies_content.strip() + "\n")
+            cookie_path = f.name
+
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": "bestaudio*/best",
         "outtmpl": output_path,
         "noplaylist": True,
         "geo_bypass": True,
@@ -17,15 +26,8 @@ def download_youtube_audio(url: str) -> str:
         "source_address": "0.0.0.0",
         "extractor_args": {
             "youtube": {
-                "player_client": ["web_safari", "tv_embedded", "web_embedded", "web"],
+                "player_client": ["tv", "mweb", "web"],
             }
-        },
-        "http_headers": {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0.0.0 Safari/537.36"
-            )
         },
         "postprocessors": [
             {
@@ -36,10 +38,21 @@ def download_youtube_audio(url: str) -> str:
         ],
         "quiet": True,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        filename = os.path.splitext(ydl.prepare_filename(info))[0] + ".wav"
-    return filename
+
+    if cookie_path:
+        ydl_opts["cookiefile"] = cookie_path
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filename = os.path.splitext(ydl.prepare_filename(info))[0] + ".wav"
+        return filename
+    finally:
+        if cookie_path and os.path.exists(cookie_path):
+            try:
+                os.remove(cookie_path)
+            except OSError:
+                pass
 
 
 def convert_to_wav(input_path: str) -> str:
@@ -67,13 +80,8 @@ def chunk_audio(wav_path: str, chunk_minutes: int = 10) -> list:
 
 def process_input(source: str) -> list:
     if source.startswith("http://") or source.startswith("https://"):
-        print("Detected YouTube URL. Downloading audio...")
         wav_path = download_youtube_audio(source)
     else:
-        print("Detected local file. Converting to WAV...")
         wav_path = convert_to_wav(source)
 
-    print("Chunking audio...")
-    chunks = chunk_audio(wav_path)
-    print(f"Audio ready — {len(chunks)} chunk(s) created.")
-    return chunks
+    return chunk_audio(wav_path)
