@@ -1,30 +1,66 @@
 import os
-import re
+import time
+import requests
+import streamlit as st
 from pydub import AudioSegment
-from youtube_transcript_api import YouTubeTranscriptApi
 
 DOWNLOAD_DIR = "downloads"
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 
-def extract_video_id(url: str) -> str:
-    patterns = [
-        r"(?:v=|\/)([0-9A-Za-z_-]{11}).*",
-        r"youtu\.be\/([0-9A-Za-z_-]{11})",
-        r"shorts\/([0-9A-Za-z_-]{11})",
-    ]
-    for pattern in patterns:
-        match = re.search(pattern, url)
-        if match:
-            return match.group(1)
-    raise ValueError("Invalid YouTube URL. Could not extract video ID.")
+def _get_supadata_key() -> str:
+    key = os.getenv("SUPADATA_API_KEY")
+    if not key:
+        try:
+            key = st.secrets.get("SUPADATA_API_KEY")
+        except Exception:
+            key = None
+    if not key or not str(key).strip():
+        raise ValueError(
+            "SUPADATA_API_KEY is missing! Add SUPADATA_API_KEY = \"your_key\" in Streamlit Secrets (or .env locally) and reboot."
+        )
+    return str(key).strip()
 
 
 def get_youtube_transcript(url: str) -> str:
-    video_id = extract_video_id(url)
-    ytt_api = YouTubeTranscriptApi()
-    fetched = ytt_api.fetch(video_id, languages=["en", "en-US", "en-GB", "hi"])
-    transcript = " ".join(snippet.text for snippet in fetched).strip()
+    api_key = _get_supadata_key()
+    endpoint = "https://api.supadata.ai/v1/transcript"
+    headers = {"x-api-key": api_key}
+
+    response = requests.get(
+        endpoint,
+        headers=headers,
+        params={"url": url, "text": "true"},
+        timeout=30,
+    )
+
+    if response.status_code == 202:
+        job_id = response.json().get("jobId")
+        if not job_id:
+            raise ValueError("Supadata started a job but returned no jobId.")
+        for _ in range(30):
+            time.sleep(2)
+            poll = requests.get(f"{endpoint}/{job_id}", headers=headers, timeout=30)
+            poll.raise_for_status()
+            data = poll.json()
+            status = data.get("status")
+            if status == "completed":
+                content = data.get("content", "")
+                if isinstance(content, list):
+                    return " ".join(s.get("text", "") for s in content).strip()
+                return content.strip()
+            if status == "failed":
+                raise ValueError(data.get("error", "Supadata transcript generation failed."))
+        raise TimeoutError("Timed out waiting for Supadata transcript.")
+
+    if response.status_code != 200:
+        raise ValueError(f"Supadata API error ({response.status_code}): {response.text}")
+
+    data = response.json()
+    content = data.get("content", "")
+    if isinstance(content, list):
+        content = " ".join(item.get("text", "") for item in content)
+    transcript = content.strip()
     if not transcript:
         raise ValueError("No transcript found for this YouTube video.")
     return transcript
