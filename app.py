@@ -11,13 +11,8 @@ from core.rag_engine import build_rag_chain
 
 load_dotenv()
 
-try:
-    if "GROQ_API_KEY" in st.secrets:
-        os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
-    if "SUPADATA_API_KEY" in st.secrets:
-        os.environ["SUPADATA_API_KEY"] = st.secrets["SUPADATA_API_KEY"]
-except Exception:
-    pass
+if "GROQ_API_KEY" in st.secrets:
+    os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
 
 st.set_page_config(
     page_title="AI Video & Meeting Assistant",
@@ -29,42 +24,50 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+        .stApp {
+            background-color: #0e1117;
+            color: #f8fafc;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #111520;
+            border-right: 1px solid rgba(148, 163, 184, 0.14);
+        }
         .hero-card {
-            background: linear-gradient(135deg, #f5efe6 0%, #e8dcc8 100%);
-            border: 1px solid rgba(154, 107, 76, 0.35);
+            background: linear-gradient(135deg, #161d2f 0%, #1e293b 100%);
+            border: 1px solid rgba(99, 102, 241, 0.28);
             border-radius: 16px;
             padding: 2.2rem 2.4rem;
             margin-bottom: 1.5rem;
-            box-shadow: 0 8px 24px rgba(44, 36, 30, 0.12);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
         .hero-badge {
             display: inline-block;
-            background: rgba(154, 107, 76, 0.14);
-            color: #6b442a;
-            border: 1px solid rgba(154, 107, 76, 0.35);
+            background: rgba(99, 102, 241, 0.18);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.35);
             padding: 0.3rem 0.85rem;
             border-radius: 999px;
             font-size: 0.72rem;
-            font-weight: 700;
+            font-weight: 600;
             letter-spacing: 0.08em;
             margin-bottom: 1rem;
         }
         .hero-title {
             font-size: 2.1rem;
             font-weight: 700;
-            color: #2c241e;
+            color: #f8fafc;
             margin: 0 0 0.75rem 0;
         }
         .hero-subtitle {
             font-size: 1rem;
-            color: #4a3f35;
+            color: #cbd5e1;
             line-height: 1.6;
             margin: 0;
             max-width: 780px;
         }
         .feature-card {
-            background: var(--secondary-background-color);
-            border: 1px solid rgba(180, 145, 105, 0.35);
+            background: #161b26;
+            border: 1px solid rgba(148, 163, 184, 0.16);
             border-radius: 14px;
             padding: 1.5rem;
             height: 100%;
@@ -76,18 +79,16 @@ st.markdown(
         .feature-title {
             font-size: 1.05rem;
             font-weight: 600;
-            color: var(--text-color);
+            color: #f8fafc;
             margin-bottom: 0.5rem;
         }
         .feature-desc {
             font-size: 0.9rem;
-            color: var(--text-color);
-            opacity: 0.82;
+            color: #94a3b8;
             line-height: 1.55;
         }
         div.stButton > button[kind="primary"] {
-            background: linear-gradient(90deg, #9a6b4c 0%, #7c5136 100%);
-            color: #ffffff !important;
+            background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%);
             border: none;
             border-radius: 10px;
             font-weight: 600;
@@ -339,12 +340,11 @@ st.markdown(
         text-align: center;
         padding: 1.5rem 0 0.5rem 0;
         margin-top: 2.5rem;
-        border-top: 1px solid rgba(154, 107, 76, 0.25);
-        color: var(--text-color);
-        opacity: 0.75;
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
+        color: #94a3b8;
         font-size: 0.85rem;
     ">
-        ✨ &copy; 2026 Done and crafted with 💻 &amp; ⚡ by <strong>Shashikant</strong> 🚀
+        ✨ &copy; 2026 Done and crafted with 💻 &amp; ⚡ by <strong style="color: #e2e8f0;">Shashikant</strong> 🚀
     </div>
     """,
     unsafe_allow_html=True,
