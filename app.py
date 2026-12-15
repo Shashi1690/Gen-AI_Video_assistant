@@ -7,7 +7,7 @@ from utils.audio_processor import process_input, get_youtube_transcript
 from core.transcriber import transcribe_all
 from core.summarizer import generate_title, summarize
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
-from core.rag import build_rag_chain
+from core.rag_engine import build_rag_chain
 
 load_dotenv()
 
